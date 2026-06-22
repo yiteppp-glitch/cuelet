@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cuelet — 把任意图片，反推成可复用的提示词</title>
+<meta name="description" content="Cuelet：右键网页任意图片，用 AI 视觉模型把它反推成可直接用于 Midjourney / SD / Flux 的提示词。EN/中/日/JSON 四种输出、整页批量、本地历史、可存入 Eagle。纯本地，自带 Key。" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%233a5bff'/%3E%3Ctext x='50' y='74' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-weight='800' font-size='70' fill='%23fff'%3EC%3C/text%3E%3C/svg%3E" />
+<link rel="canonical" href="https://yiteppp-glitch.github.io/cuelet/" />
+<meta property="og:title" content="Cuelet — 把任意图片，反推成可复用的提示词" />
+<meta property="og:description" content="右键任意图片，一键反推出可直接用于 AI 生图的提示词。EN/中/日/JSON、整页批量、本地历史。" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://yiteppp-glitch.github.io/cuelet/" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#07070b; --bg-2:#0b0c13;
+    --ink:#eef0f7; --muted:#9aa0b8; --faint:#878da6;
+    --line:rgba(255,255,255,.09); --line-2:rgba(255,255,255,.05);
+    --panel:rgba(255,255,255,.028); --panel-2:rgba(255,255,255,.05);
+    --accent:#3a5bff; --accent-2:#6f86ff; --accent-deep:#2233cc; --scan:#6fe0ff;
+    --glow:rgba(58,91,255,.55);
+    --grotesk:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Roboto,sans-serif;
+    --mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --maxw:1140px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--sans);color:var(--ink);background:var(--bg);line-height:1.65;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px;position:relative;z-index:2}
+
+  .skip{position:fixed;left:12px;top:-60px;z-index:100;background:var(--accent);color:#fff;
+    padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;transition:top .2s}
+  .skip:focus{top:12px}
+
+  /* ---------- ambient background ---------- */
+  .bg-fixed{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .grid{position:absolute;inset:-2px;
+    background-image:
+      linear-gradient(to right,rgba(120,140,255,.05) 1px,transparent 1px),
+      linear-gradient(to bottom,rgba(120,140,255,.05) 1px,transparent 1px);
+    background-size:64px 64px;
+    -webkit-mask-image:radial-gradient(120% 90% at 50% 0%,#000 35%,transparent 78%);
+    mask-image:radial-gradient(120% 90% at 50% 0%,#000 35%,transparent 78%);
+  }
+  .aurora{position:absolute;border-radius:50%;filter:blur(80px);opacity:.55;will-change:transform}
+  .a1{width:760px;height:760px;left:-160px;top:-300px;
+    background:radial-gradient(circle at 50% 50%,rgba(58,91,255,.55),transparent 62%);
+    animation:drift1 26s ease-in-out infinite}
+  .a2{width:620px;height:620px;right:-180px;top:-180px;
+    background:radial-gradient(circle at 50% 50%,rgba(40,60,210,.5),transparent 60%);
+    animation:drift2 32s ease-in-out infinite}
+  .a3{width:540px;height:540px;left:36%;top:420px;filter:blur(64px);
+    background:radial-gradient(circle at 50% 50%,rgba(80,120,255,.26),transparent 64%);
+    animation:drift3 38s ease-in-out infinite}
+  @keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(70px,60px) scale(1.12)}}
+  @keyframes drift2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-60px,40px) scale(1.08)}}
+  @keyframes drift3{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(40px,-50px) scale(1.1)}}
+  .streaks{position:absolute;inset:0;opacity:.5}
+  .streak{position:absolute;height:1px;width:60vw;left:-10vw;
+    background:linear-gradient(90deg,transparent,rgba(130,160,255,.7),transparent);
+    filter:blur(.4px);transform:rotate(-18deg);opacity:0;will-change:transform,opacity}
+  .streak.s1{top:18%;animation:sweep 9s linear infinite}
+  .streak.s2{top:42%;width:48vw;animation:sweep 12s linear infinite 3s}
+  .streak.s3{top:66%;width:70vw;animation:sweep 14s linear infinite 6s}
+  @keyframes sweep{0%{transform:translateX(-30%) rotate(-18deg);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translateX(120%) rotate(-18deg);opacity:0}}
+  .grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  .cursor{position:fixed;top:0;left:0;width:520px;height:520px;border-radius:50%;z-index:0;pointer-events:none;
+    transform:translate(-50%,-50%);opacity:0;transition:opacity .4s;
+    background:radial-gradient(circle,rgba(58,91,255,.13),transparent 60%);mix-blend-mode:screen}
+
+  /* ---------- nav ---------- */
+  nav{position:sticky;top:0;z-index:50;transition:background .3s,border-color .3s,backdrop-filter .3s;border-bottom:1px solid transparent}
+  nav.scrolled{background:rgba(8,8,13,.62);backdrop-filter:saturate(160%) blur(16px);-webkit-backdrop-filter:saturate(160%) blur(16px);border-bottom:1px solid var(--line-2)}
+  nav .row{display:flex;align-items:center;gap:12px;height:66px}
+  .mark{width:30px;height:30px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;font-family:var(--grotesk);flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+  nav .name{font-family:var(--grotesk);font-weight:600;letter-spacing:.01em;font-size:18px}
+  nav .grow{flex:1}
+  nav a.ghost{color:var(--muted);font-size:13.5px;font-weight:500;padding:8px 10px;transition:color .2s}
+  nav a.ghost:hover{color:var(--ink)}
+
+  .btn{position:relative;display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;padding:11px 20px;border-radius:12px;
+    background:linear-gradient(150deg,var(--accent),var(--accent-deep));color:#fff;border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 8px 28px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.2);overflow:hidden;
+    transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .25s;cursor:pointer}
+  /* concept-aligned hover: a scan line reads across the button */
+  .btn::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,var(--scan),transparent);opacity:0}
+  .btn:hover{box-shadow:0 14px 40px -10px var(--glow),inset 0 1px 0 rgba(255,255,255,.28)}
+  .btn:hover::after{opacity:.9;animation:btnscan .7s ease}
+  @keyframes btnscan{from{top:0}to{top:100%}}
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .btn.alt{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+  .btn.alt:hover{background:rgba(255,255,255,.09)}
+  .btn.alt::after{display:none}
+  a:focus-visible,button:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px;border-radius:12px}
+
+  /* ---------- hero ---------- */
+  .hero{padding:96px 0 64px}
+  .hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:54px;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent-2)}
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 10px var(--accent-2);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.5;transform:scale(.85)}50%{opacity:1;transform:scale(1.2)}}
+  h1{font-family:var(--grotesk);font-size:clamp(38px,6vw,68px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:22px 0 0}
+  .g{color:var(--accent-2)}
+  .lede{font-size:clamp(15px,1.6vw,18px);color:var(--muted);margin:24px 0 0;max-width:38ch}
+  .lede b{color:var(--ink);font-weight:600}
+  .cta{display:flex;gap:13px;flex-wrap:wrap;margin-top:34px}
+  .meta{margin-top:24px;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--faint);display:flex;gap:8px 18px;flex-wrap:wrap}
+  .meta span{display:inline-flex;align-items:center;gap:7px}
+  .meta i{width:5px;height:5px;border-radius:50%;background:var(--accent);display:inline-block;font-style:normal;box-shadow:0 0 8px var(--accent)}
+
+  /* mockup */
+  .shot{position:relative;border:1px solid var(--line);border-radius:18px;
+    background:linear-gradient(180deg,rgba(20,22,34,.85),rgba(11,12,19,.92));
+    box-shadow:0 40px 90px -40px #000,0 0 0 1px rgba(255,255,255,.03),0 0 60px -30px var(--glow);
+    overflow:hidden;backdrop-filter:blur(6px)}
+  .shot .top{display:flex;align-items:center;gap:7px;padding:13px 16px;border-bottom:1px solid var(--line-2);background:rgba(255,255,255,.02)}
+  .tl{width:11px;height:11px;border-radius:50%;opacity:.9}.tl.r{background:#ff5f57}.tl.y{background:#febc2e}.tl.g{background:#28c840}
+  .shot .top .t{margin-left:9px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .shot-body{display:grid;grid-template-columns:128px 1fr;gap:16px;padding:18px}
+  .thumb{position:relative;border-radius:13px;aspect-ratio:3/4;overflow:hidden;border:1px solid var(--line-2);
+    background:radial-gradient(120% 80% at 30% 20%,#243056,#0d1020)}
+  .thumb::before{content:"";position:absolute;left:22%;top:26%;width:56%;height:40%;border-radius:50%;
+    background:radial-gradient(circle,rgba(120,150,255,.55),rgba(58,91,255,.15) 60%,transparent);filter:blur(2px)}
+  .scanline{position:absolute;left:0;right:0;height:2px;top:0;
+    background:linear-gradient(90deg,transparent,var(--scan),transparent);box-shadow:0 0 14px var(--scan);
+    animation:scan 3.4s cubic-bezier(.5,0,.5,1) infinite}
+  .thumb .frame{position:absolute;inset:7px;border:1px solid rgba(111,134,255,.4);border-radius:8px;opacity:.6}
+  .thumb .frame::before,.thumb .frame::after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--accent-2)}
+  .thumb .frame::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+  .thumb .frame::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+  @keyframes scan{0%{top:4%;opacity:0}12%{opacity:1}88%{opacity:1}100%{top:96%;opacity:0}}
+  .out .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .out .tab{font-family:var(--mono);font-size:10.5px;padding:4px 11px;border-radius:7px;background:rgba(255,255,255,.04);color:var(--muted);border:1px solid transparent;transition:.25s}
+  .out .tab.on{background:rgba(58,91,255,.16);color:#cdd6ff;border-color:rgba(110,134,255,.4)}
+  .out-text{font-family:var(--mono);font-size:11.5px;line-height:1.9;color:#c7cce0;min-height:118px;white-space:pre-wrap}
+  .caret{display:inline-block;width:7px;height:14px;background:var(--accent-2);margin-left:2px;vertical-align:-2px;box-shadow:0 0 8px var(--accent-2);animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .chiprow{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+  .mini{font-family:var(--mono);font-size:10px;background:rgba(58,91,255,.12);color:var(--accent-2);border:1px solid rgba(110,134,255,.25);border-radius:999px;padding:3px 10px;opacity:0;transform:translateY(4px);transition:.4s}
+  .mini.show{opacity:1;transform:none}
+
+  /* ---------- marquee ---------- */
+  .marquee{margin-top:6px;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:18px 0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+  .mq-track{display:flex;gap:48px;width:max-content;animation:marq 28s linear infinite}
+  .mq-track span{font-family:var(--mono);font-size:13px;letter-spacing:.05em;color:var(--faint);display:inline-flex;align-items:center;gap:48px;white-space:nowrap}
+  .mq-track span::after{content:"◆";color:var(--accent);font-size:8px}
+  @keyframes marq{to{transform:translateX(-50%)}}
+
+  /* ---------- sections ---------- */
+  section{padding:96px 0;position:relative}
+  .sec-eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent-2)}
+  h2{font-family:var(--grotesk);font-size:clamp(26px,3.6vw,40px);line-height:1.1;letter-spacing:-.025em;font-weight:700;margin:0}
+  .sec-lede{color:var(--muted);margin-top:16px;max-width:60ch;font-size:clamp(14.5px,1.4vw,16.5px)}
+
+  /* bento features */
+  .bento{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:44px}
+  .fcard{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;overflow:hidden;
+    transition:transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s,background .3s}
+  .fcard::before{content:"";position:absolute;inset:0;border-radius:18px;padding:1px;opacity:0;transition:opacity .35s;
+    background:linear-gradient(140deg,rgba(110,134,255,.6),transparent 40%);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  .fcard:hover{transform:translateY(-5px);background:var(--panel-2);border-color:rgba(110,134,255,.3)}
+  .fcard:hover::before{opacity:1}
+  .fcard .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;margin-bottom:16px;color:#c2ccff;
+    background:rgba(58,91,255,.1);border:1px solid rgba(110,134,255,.2)}
+  .fcard .ic svg{width:22px;height:22px}
+  .fcard h3{font-family:var(--grotesk);font-size:17px;font-weight:600;letter-spacing:-.01em}
+  .fcard p{font-size:13.5px;color:var(--muted);margin-top:7px;line-height:1.6}
+  .fcard.lg{grid-column:span 2;display:flex;gap:18px;align-items:flex-start}
+  .fcard.lg .ic{margin-bottom:0;flex:none}
+  .fcard.lg h3{font-size:18.5px}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+  .stp{position:relative;padding:26px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+  .stp .n{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent-2);width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(58,91,255,.1);border:1px solid rgba(110,134,255,.25);margin-bottom:16px}
+  .stp h3{font-family:var(--grotesk);font-size:17px;font-weight:600}
+  .stp p{font-size:13.5px;color:var(--muted);margin-top:8px}
+  .stp code,.stp kbd{font-family:var(--mono);font-size:11.5px;background:rgba(58,91,255,.12);color:var(--accent-2);padding:2px 7px;border-radius:6px;border:1px solid rgba(110,134,255,.2)}
+
+  .privacy{position:relative;border:1px solid var(--line);border-radius:24px;padding:48px;overflow:hidden;
+    background:linear-gradient(160deg,rgba(20,24,42,.7),rgba(9,10,16,.7));
+    display:grid;grid-template-columns:1fr 1.25fr;gap:34px;align-items:center}
+  .privacy::before{content:"";position:absolute;width:360px;height:360px;right:-80px;top:-120px;border-radius:50%;filter:blur(70px);background:radial-gradient(circle,rgba(58,91,255,.3),transparent 65%)}
+  .privacy ul{list-style:none;display:grid;gap:15px}
+  .privacy li{display:flex;gap:13px;font-size:14px;color:var(--muted)}
+  .privacy li b{color:var(--ink);font-weight:600}
+  .privacy li .k{font-family:var(--mono);font-size:11px;letter-spacing:.05em;color:var(--accent-2);flex:none;width:78px;padding-top:2px}
+  .privacy code{font-family:var(--mono);font-size:12px;color:var(--accent-2)}
+
+  .end{text-align:center;padding:110px 0}
+  .end h2{font-size:clamp(30px,5.4vw,60px)}
+  .end .lede{margin:18px auto 0;color:var(--muted);max-width:50ch;font-size:16px}
+  .end .cta{justify-content:center;margin-top:32px}
+
+  footer{border-top:1px solid var(--line-2);padding:36px 0;color:var(--faint);font-family:var(--mono);font-size:12px}
+  footer .row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}footer .grow{flex:1}
+
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  @media(max-width:880px){
+    .hero-grid{grid-template-columns:1fr;gap:40px}
+    .bento{grid-template-columns:1fr 1fr}
+    .steps{grid-template-columns:1fr}
+    .privacy{grid-template-columns:1fr;padding:30px}
+    section{padding:72px 0}
+    .hero{padding:64px 0 48px}
+    .grain{display:none}
+  }
+  @media(max-width:560px){
+    .bento{grid-template-columns:1fr}
+    .fcard.lg{grid-column:span 1;display:block}
+    .fcard.lg .ic{margin-bottom:16px}
+    nav a.ghost{display:none}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto !important}
+    *{animation:none !important;transition-duration:.01ms !important;transition-delay:0s !important}
+    .reveal{opacity:1;transform:none}
+    .mini{opacity:1;transform:none}
+    .btn::after,.cursor,.streaks{display:none}
+    .caret{display:none}
+  }
+</style>
+</head>
+<body>
+
+<a class="skip" href="#download">跳到下载</a>
+
+<div class="bg-fixed" aria-hidden="true">
+  <div class="grid"></div>
+  <div class="aurora a1"></div>
+  <div class="aurora a2"></div>
+  <div class="aurora a3"></div>
+  <div class="streaks"><div class="streak s1"></div><div class="streak s2"></div><div class="streak s3"></div></div>
+</div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+
+<nav id="nav"><div class="wrap row">
+  <span class="mark">C</span><span class="name">Cuelet</span>
+  <span class="grow"></span>
+  <a class="ghost" href="#feat">功能</a>
+  <a class="ghost" href="#use">用法</a>
+  <a class="btn" href="#download">下载</a>
+</div></nav>
+
+<main>
+
+<header class="hero"><div class="wrap hero-grid">
+  <div>
+    <span class="eyebrow"><span class="dot"></span> REVERSE-ENGINEER · 图像 → 提示词</span>
+    <h1>把任意图片，<br><span class="g">反推</span>成提示词</h1>
+    <p class="lede">AI 生图时<b>不知道描述词怎么写</b>？右键网页上任意图片，Cuelet 用视觉模型把它<b>反推成一条可复用的提示词</b>——直接拿去 Midjourney / SD / Flux 二次创作。</p>
+    <div class="cta">
+      <a class="btn magnetic" href="#download">免费下载 ↓</a>
+      <a class="btn alt" href="#use">看看怎么用</a>
+    </div>
+    <div class="meta">
+      <span><i></i> 右键即用</span>
+      <span><i></i> EN / 中 / 日 / JSON</span>
+      <span><i></i> 整页批量</span>
+      <span><i></i> 纯本地</span>
+    </div>
+  </div>
+  <div class="shot" aria-hidden="true">
+    <div class="top"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="t">cuelet · 反推中…</span></div>
+    <div class="shot-body">
+      <div class="thumb"><div class="frame"></div><div class="scanline"></div></div>
+      <div class="out">
+        <div class="tabs"><span class="tab on" data-tab="EN">EN</span><span class="tab" data-tab="中">中</span><span class="tab" data-tab="日">日</span><span class="tab" data-tab="JSON">JSON</span></div>
+        <div class="out-text" id="outText"></div>
+        <div class="chiprow"><span class="mini">medium</span><span class="mini">palette</span><span class="mini">lighting</span><span class="mini">3:4</span></div>
+      </div>
+    </div>
+  </div>
+</div></header>
+
+<div class="wrap"><div class="marquee" aria-hidden="true">
+  <div class="mq-track">
+    <span>gemini-3.5-flash · gpt-4o · gemini-3.x · claude opus · 自建网关 · OpenRouter · 任意 OpenAI 兼容多模态</span>
+    <span>gemini-3.5-flash · gpt-4o · gemini-3.x · claude opus · 自建网关 · OpenRouter · 任意 OpenAI 兼容多模态</span>
+  </div>
+</div></div>
+
+<section id="feat"><div class="wrap">
+  <h2 class="reveal">反推一张图，要的细节都给你</h2>
+  <p class="sec-lede reveal">主体与保真、镜头与构图、光线、色调、风格、画幅——专业维度逐项拆解，输出可直接复用的提示词。</p>
+  <div class="bento">
+    <div class="fcard lg reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 6-6 2-2 6z"/></svg></div>
+      <div><h3>右键单图</h3><p>在任意网页图片上右键「Cuelet：生成提示词」，右下角浮出卡片自动分析，切 EN / 中 / 日 / JSON 一键复制。</p></div>
+    </div>
+    <div class="fcard lg reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></div>
+      <div><h3>整页批量</h3><p>一键扫描整页所有图片，勾选要的，批量反推、一次导出，灵感图墙瞬间变提示词库。</p></div>
+    </div>
+    <div class="fcard reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.7 3 2.7 14 0 17M12 3.5c-2.7 3-2.7 14 0 17"/></svg></div>
+      <h3>四种输出</h3><p>英文 / 中文 / 日文 + 结构化 JSON。</p>
+    </div>
+    <div class="fcard reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div>
+      <h3>本地历史</h3><p>缩略图 + 提示词留底，导出 JSON / CSV。</p>
+    </div>
+    <div class="fcard reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l7 2 2 7z"/><path d="M21 4l-9 9"/></svg></div>
+      <h3>发送绘图工具</h3><p>一键带词打开 Midjourney 等。</p>
+    </div>
+    <div class="fcard reveal">
+      <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg></div>
+      <h3>存入 Eagle</h3><p>连提示词与标签归档进参考库。</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="use"><div class="wrap">
+  <h2 class="reveal">一分钟用起来</h2>
+  <div class="steps">
+    <div class="stp reveal"><div class="n">01</div><h3>装上扩展</h3><p>解压后在 <code>chrome://extensions</code> 开开发者模式，「加载已解压」选 <code>cuelet</code> 文件夹。</p></div>
+    <div class="stp reveal"><div class="n">02</div><h3>右键图片</h3><p>任意网页图片上右键 →「Cuelet：生成提示词」；或 <kbd>⌘⇧S</kbd> 选取单图。</p></div>
+    <div class="stp reveal"><div class="n">03</div><h3>复制 / 发送</h3><p>卡片里切 EN / 中 / 日 / JSON，点复制，或一键发送到你的绘图工具。</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap"><div class="privacy reveal">
+  <div><span class="sec-eyebrow">// PRIVACY</span><h2 style="margin-top:12px">图和提示词，<br>都在你本地</h2></div>
+  <ul>
+    <li><span class="k">LOCAL</span><span>设置、历史只存在<b>你的浏览器</b>；图片只发往你配置的模型接口，没有中间服务器。</span></li>
+    <li><span class="k">SELF-KEY</span><span>OpenAI 兼容，填你自己的 Key / 网关即可（支持图片输入的多模态模型）。</span></li>
+    <li><span class="k">EAGLE</span><span>存图走本机 <code>localhost:41595</code>，数据不出本机。</span></li>
+  </ul>
+</div></div></section>
+
+<section id="download" class="end"><div class="wrap">
+  <h2 class="reveal">装好就能用，<span class="g">自带 Key</span></h2>
+  <p class="lede reveal">下载、解压、加载——免配置，右键任意图片立刻拿到可复用的提示词。</p>
+  <div class="cta reveal">
+    <a class="btn magnetic" href="cuelet-v1.5.1.zip" download>下载 Cuelet</a>
+    <a class="btn alt" href="#use">安装说明</a>
+  </div>
+</div></section>
+
+</main>
+
+<footer><div class="wrap row">
+  <span class="mark" style="width:22px;height:22px;border-radius:7px;font-size:12px">C</span>
+  <span style="color:var(--muted)">Cuelet · 图片转提示词</span>
+  <span class="grow"></span>
+  <span>MANIFEST V3 · 纯本地 · 自带 KEY · v1.5.1</span>
+</div></footer>
+
+<script>
+(function(){
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* nav scrolled */
+  var nav = document.getElementById('nav');
+  if (nav){
+    var onScroll = function(){ nav.classList.toggle('scrolled', window.scrollY > 8); };
+    onScroll(); window.addEventListener('scroll', onScroll, {passive:true});
+  }
+
+  /* reveal on scroll */
+  var reveals = document.querySelectorAll('.reveal');
+  if (reduce || !('IntersectionObserver' in window)){
+    reveals.forEach(function(el){ el.classList.add('in'); });
+  } else {
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, {threshold:.16, rootMargin:'0px 0px -8% 0px'});
+    reveals.forEach(function(el,i){ el.style.transitionDelay = (Math.min(i,6)*60)+'ms'; io.observe(el); });
+  }
+
+  var fine = window.matchMedia && window.matchMedia('(pointer:fine)').matches;
+
+  /* cursor glow */
+  if (fine && !reduce){
+    var cur = document.getElementById('cursor'), cx=0, cy=0, tx=0, ty=0, raf=null;
+    if (cur){
+      window.addEventListener('pointermove', function(e){ tx=e.clientX; ty=e.clientY; cur.style.opacity=1; if(!raf) loop(); });
+      var loop=function(){ cx+=(tx-cx)*.16; cy+=(ty-cy)*.16; cur.style.transform='translate('+cx+'px,'+cy+'px) translate(-50%,-50%)'; raf=requestAnimationFrame(loop); };
+    }
+  }
+
+  /* magnetic buttons */
+  if (fine && !reduce){
+    document.querySelectorAll('.magnetic').forEach(function(b){
+      b.addEventListener('pointermove', function(e){ var r=b.getBoundingClientRect();
+        var mx=e.clientX-(r.left+r.width/2), my=e.clientY-(r.top+r.height/2);
+        b.style.transform='translate('+(mx*.18)+'px,'+(my*.28)+'px)'; });
+      b.addEventListener('pointerleave', function(){ b.style.transform=''; });
+    });
+  }
+
+  /* hero mockup: auto type + tab cycle */
+  var outEl = document.getElementById('outText');
+  if (!outEl) return;
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.shot .tab'));
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.mini'));
+  var samples = [
+    {tab:'EN', text:'cinematic product still life, single amber glass bottle, matte sandstone surface, soft north-window daylight, deep falloff shadow, shallow depth of field, 85mm f/1.8, muted warm palette, fine film grain, 3:4'},
+    {tab:'中', text:'电影感产品静物，单只琥珀色玻璃瓶，哑光砂岩台面，柔和北窗自然光，深邃衰减阴影，浅景深，85mm f/1.8，低饱和暖色调，细腻胶片颗粒，3:4'},
+    {tab:'日', text:'シネマティックなプロダクト静物、琥珀色のガラス瓶一本、マットな砂岩の台、柔らかな北窓の自然光、深い影、浅い被写界深度、85mm f/1.8、抑えた暖色、繊細なフィルムグレイン、3:4'},
+    {tab:'JSON', text:'{\n  "medium": "photograph",\n  "subject": "amber glass bottle",\n  "palette": ["warm amber","sandstone"],\n  "lighting": "soft north daylight",\n  "aspect_ratio": "3:4"\n}'}
+  ];
+  function setActive(tab){ tabs.forEach(function(t){ t.classList.toggle('on', t.getAttribute('data-tab')===tab); }); }
+
+  if (reduce){
+    setActive('EN'); outEl.textContent = samples[0].text; chips.forEach(function(c){ c.classList.add('show'); });
+  } else {
+    var si=0;
+    function typeSample(){
+      if (document.hidden){ setTimeout(typeSample, 500); return; }
+      var s=samples[si]; setActive(s.tab);
+      chips.forEach(function(c){ c.classList.remove('show'); });
+      outEl.innerHTML=''; var caret=document.createElement('span'); caret.className='caret';
+      var i=0, txt=s.text;
+      (function step(){
+        if (document.hidden){ setTimeout(step, 400); return; }
+        if(i<=txt.length){
+          outEl.textContent = txt.slice(0,i);
+          outEl.appendChild(caret);
+          i++;
+          setTimeout(step, txt.charAt(i-1)===',' ? 90 : (16 + Math.random()*26));
+        } else {
+          chips.forEach(function(c,k){ setTimeout(function(){ c.classList.add('show'); }, k*120); });
+          setTimeout(function(){ si=(si+1)%samples.length; typeSample(); }, 3400);
+        }
+      })();
+    }
+    if ('IntersectionObserver' in window){
+      var ho=new IntersectionObserver(function(en){ if(en[0].isIntersecting){ typeSample(); ho.disconnect(); } });
+      ho.observe(outEl);
+    } else { typeSample(); }
+  }
+})();
+</script>
+</body>
+</html>
